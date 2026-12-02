@@ -8,6 +8,9 @@ import java.util.Locale;
  */
 public final class Emails {
 
+    /** The longest email address that SMTP allows, and the length of the email column. */
+    public static final int MAX_LENGTH = 254;
+
     private Emails() {
     }
 

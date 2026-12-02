@@ -2,15 +2,26 @@ package com.epam.module4.securityapp.security;
 
 import com.epam.module4.securityapp.service.LoginAttemptService;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.core.Authentication;
 
 /**
- * Rejects logins with a blocked email before the wrapped provider checks the password, so that
- * even the right password does not get in while the email is blocked. Emails that belong to no
- * user are blocked the same way, which does not reveal whether an account exists.
+ * Guards the wrapped provider, which checks the password, against guessing.
+ *
+ * <ul>
+ *     <li>Each login is counted before its password is checked, so that logins in parallel cannot
+ *     get past the limit while the slow password hash is computed.</li>
+ *     <li>A blocked email is rejected without checking the password, so even the right password
+ *     does not get in.</li>
+ *     <li>The failed login that blocks the email is reported as a block, not as a wrong password.</li>
+ *     <li>Emails that belong to no user are blocked the same way, which does not reveal whether an
+ *     account exists.</li>
+ * </ul>
  */
 public class BlockedEmailAuthenticationProvider implements AuthenticationProvider {
+
+    private static final String BLOCKED = "Email is blocked after too many failed logins";
 
     private final AuthenticationProvider delegate;
     private final LoginAttemptService loginAttempts;
@@ -22,10 +33,20 @@ public class BlockedEmailAuthenticationProvider implements AuthenticationProvide
 
     @Override
     public Authentication authenticate(Authentication authentication) {
-        if (loginAttempts.isBlocked(authentication.getName())) {
-            throw new LockedException("Email is blocked after too many failed logins");
+        String email = authentication.getName();
+        if (!loginAttempts.tryAttempt(email)) {
+            throw new LockedException(BLOCKED);
         }
-        return delegate.authenticate(authentication);
+        try {
+            Authentication result = delegate.authenticate(authentication);
+            loginAttempts.recordSuccess(email);
+            return result;
+        } catch (BadCredentialsException e) {
+            if (loginAttempts.isBlocked(email)) {
+                throw new LockedException(BLOCKED, e);
+            }
+            throw e;
+        }
     }
 
     @Override

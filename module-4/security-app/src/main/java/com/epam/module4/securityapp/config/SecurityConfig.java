@@ -6,12 +6,9 @@ import com.epam.module4.securityapp.security.BlockedEmailAuthenticationProvider;
 import com.epam.module4.securityapp.service.AppUserDetailsService;
 import com.epam.module4.securityapp.service.LoginAttemptService;
 import java.util.Map;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.authentication.AuthenticationEventPublisher;
 import org.springframework.security.authentication.AuthenticationProvider;
-import org.springframework.security.authentication.DefaultAuthenticationEventPublisher;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
@@ -58,15 +55,6 @@ public class SecurityConfig {
         DaoAuthenticationProvider passwordCheck = new DaoAuthenticationProvider(new AppUserDetailsService(users));
         passwordCheck.setPasswordEncoder(passwordEncoder);
         return new BlockedEmailAuthenticationProvider(passwordCheck, loginAttempts);
-    }
-
-    /**
-     * Publishes the outcome of each login for
-     * {@link com.epam.module4.securityapp.security.LoginAttemptListener}.
-     */
-    @Bean
-    AuthenticationEventPublisher authenticationEventPublisher(ApplicationEventPublisher publisher) {
-        return new DefaultAuthenticationEventPublisher(publisher);
     }
 
     /**

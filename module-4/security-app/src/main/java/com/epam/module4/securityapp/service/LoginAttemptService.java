@@ -3,49 +3,81 @@ package com.epam.module4.securityapp.service;
 import com.epam.module4.securityapp.config.LoginAttemptProperties;
 import com.epam.module4.securityapp.dto.BlockedUserResponse;
 import com.epam.module4.securityapp.entity.Emails;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Expiry;
+import com.github.benmanes.caffeine.cache.Ticker;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
- * Counts failed logins per email and blocks an email after too many of them in a row.
+ * Counts login attempts per email and blocks an email after too many failed ones in a row.
  *
- * <p>A failed login is remembered for the block duration, so the failures that block an email must
- * each come within that time of the one before. A successful login forgets them. The counts are
- * kept in memory, so they are lost when the application restarts.
+ * <p>An attempt counts as failed from the moment it starts until it succeeds, so that attempts
+ * made in parallel cannot get past the limit while their passwords are being checked. A failed
+ * attempt is remembered for the block duration, so the failures that block an email must each come
+ * within that time of the one before. A successful login forgets them.
+ *
+ * <p>The counts are kept in memory, for at most {@link LoginAttemptProperties#maxTrackedEmails()}
+ * emails, and are lost when the application restarts. Emails longer than any real email are not
+ * counted: no user can have one, so they cannot be used to guess a password.
  */
 @Service
 public class LoginAttemptService {
 
     private static final Logger log = LoggerFactory.getLogger(LoginAttemptService.class);
 
-    private final Map<String, FailedLogins> failedLoginsByEmail = new ConcurrentHashMap<>();
+    private final Cache<String, FailedLogins> failedLoginsByEmail;
     private final LoginAttemptProperties properties;
     private final Clock clock;
 
     public LoginAttemptService(LoginAttemptProperties properties, Clock clock) {
         this.properties = properties;
         this.clock = clock;
+        this.failedLoginsByEmail = Caffeine.newBuilder()
+                .maximumSize(properties.maxTrackedEmails())
+                .expireAfter(new ExpireAt())
+                .ticker(clockTicker(clock))
+                // Evicts on the calling thread, which keeps the size predictable in tests
+                .executor(Runnable::run)
+                .build();
     }
 
-    public void recordFailure(String email) {
+    /**
+     * Counts an attempt to log in, before its password is checked.
+     *
+     * @return {@code false} if the email is blocked, and the attempt must be rejected
+     */
+    public boolean tryAttempt(String email) {
+        String key = Emails.normalize(email);
+        if (key.length() > Emails.MAX_LENGTH) {
+            return true;
+        }
         Instant now = clock.instant();
-        failedLoginsByEmail.compute(Emails.normalize(email), (key, current) -> nextFailure(key, current, now));
+        AtomicBoolean allowed = new AtomicBoolean(true);
+        failedLoginsByEmail.asMap().compute(key, (ignored, current) -> {
+            if (current != null && current.isBlockedAt(now)) {
+                allowed.set(false);
+                return current;
+            }
+            return nextFailure(key, current, now);
+        });
+        return allowed.get();
     }
 
     public void recordSuccess(String email) {
-        failedLoginsByEmail.remove(Emails.normalize(email));
+        failedLoginsByEmail.invalidate(Emails.normalize(email));
     }
 
     public boolean isBlocked(String email) {
-        FailedLogins failedLogins = failedLoginsByEmail.get(Emails.normalize(email));
+        FailedLogins failedLogins = failedLoginsByEmail.getIfPresent(Emails.normalize(email));
         return failedLogins != null && failedLogins.isBlockedAt(clock.instant());
     }
 
@@ -54,7 +86,7 @@ public class LoginAttemptService {
      */
     public List<BlockedUserResponse> blockedUsers() {
         Instant now = clock.instant();
-        return failedLoginsByEmail.entrySet().stream()
+        return failedLoginsByEmail.asMap().entrySet().stream()
                 .filter(entry -> entry.getValue().isBlockedAt(now))
                 .map(entry -> new BlockedUserResponse(entry.getKey(), entry.getValue().expiresAt()))
                 .sorted(Comparator.comparing(BlockedUserResponse::email))
@@ -62,25 +94,31 @@ public class LoginAttemptService {
     }
 
     /**
-     * Forgets blocks and failures that have expired, so that the map does not keep growing.
+     * Returns how many emails have failed logins remembered, after forgetting the expired ones.
      */
-    @Scheduled(fixedDelayString = "${app.login-attempts.cleanup-interval:1m}")
-    public void removeExpired() {
-        Instant now = clock.instant();
-        failedLoginsByEmail.values().removeIf(failedLogins -> failedLogins.isExpiredAt(now));
+    long trackedEmailCount() {
+        failedLoginsByEmail.cleanUp();
+        return failedLoginsByEmail.estimatedSize();
     }
 
     private FailedLogins nextFailure(String email, FailedLogins current, Instant now) {
-        if (current != null && current.isBlockedAt(now)) {
-            return current;
-        }
-        int count = current == null || current.isExpiredAt(now) ? 1 : current.count() + 1;
+        int count = current == null ? 1 : current.count() + 1;
         Instant expiresAt = now.plus(properties.blockDuration());
         if (count < properties.maxFailures()) {
             return new FailedLogins(count, expiresAt, false);
         }
         log.warn("Blocked {} until {} after {} failed logins", email, expiresAt, count);
         return new FailedLogins(count, expiresAt, true);
+    }
+
+    /**
+     * Lets the cache tell time with the same clock as the blocks, so that tests can move both.
+     */
+    private static Ticker clockTicker(Clock clock) {
+        return () -> {
+            Instant now = clock.instant();
+            return now.getEpochSecond() * 1_000_000_000L + now.getNano();
+        };
     }
 
     /**
@@ -91,9 +129,29 @@ public class LoginAttemptService {
         boolean isBlockedAt(Instant now) {
             return blocked && now.isBefore(expiresAt);
         }
+    }
 
-        boolean isExpiredAt(Instant now) {
-            return !now.isBefore(expiresAt);
+    /**
+     * Drops each entry from the cache when it expires: when its block ends, or when its failures
+     * are forgotten.
+     */
+    private final class ExpireAt implements Expiry<String, FailedLogins> {
+
+        @Override
+        public long expireAfterCreate(String email, FailedLogins failedLogins, long currentTime) {
+            return Math.max(0, Duration.between(clock.instant(), failedLogins.expiresAt()).toNanos());
+        }
+
+        @Override
+        public long expireAfterUpdate(
+                String email, FailedLogins failedLogins, long currentTime, long currentDuration) {
+            return expireAfterCreate(email, failedLogins, currentTime);
+        }
+
+        @Override
+        public long expireAfterRead(
+                String email, FailedLogins failedLogins, long currentTime, long currentDuration) {
+            return currentDuration;
         }
     }
 }

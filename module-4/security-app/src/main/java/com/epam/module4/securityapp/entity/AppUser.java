@@ -23,7 +23,7 @@ public class AppUser {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 254)
+    @Column(nullable = false, unique = true, length = Emails.MAX_LENGTH)
     private String email;
 
     /** The salt is part of the hash, so it needs no column of its own. */

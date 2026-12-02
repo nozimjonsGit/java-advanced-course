@@ -7,6 +7,13 @@ import com.epam.module4.securityapp.config.LoginAttemptProperties;
 import com.epam.module4.securityapp.dto.BlockedUserResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 
 class LoginAttemptServiceTests {
@@ -16,8 +23,14 @@ class LoginAttemptServiceTests {
     private static final String EMAIL = "user@example.com";
 
     private final MutableClock clock = new MutableClock(START);
-    private final LoginAttemptService service =
-            new LoginAttemptService(new LoginAttemptProperties(3, BLOCK_DURATION), clock);
+    private final LoginAttemptService service = serviceTracking(10_000);
+
+    @Test
+    void allowsThreeAttempts() {
+        assertThat(service.tryAttempt(EMAIL)).isTrue();
+        assertThat(service.tryAttempt(EMAIL)).isTrue();
+        assertThat(service.tryAttempt(EMAIL)).isTrue();
+    }
 
     @Test
     void doesNotBlockBeforeThirdFailure() {
@@ -31,6 +44,7 @@ class LoginAttemptServiceTests {
         fail(EMAIL, 3);
 
         assertThat(service.isBlocked(EMAIL)).isTrue();
+        assertThat(service.tryAttempt(EMAIL)).isFalse();
     }
 
     @Test
@@ -38,6 +52,15 @@ class LoginAttemptServiceTests {
         fail(EMAIL, 3);
 
         assertThat(service.isBlocked("other@example.com")).isFalse();
+    }
+
+    @Test
+    void successOfThirdAttemptLiftsBlock() {
+        fail(EMAIL, 3);
+
+        service.recordSuccess(EMAIL);
+
+        assertThat(service.isBlocked(EMAIL)).isFalse();
     }
 
     @Test
@@ -62,11 +85,11 @@ class LoginAttemptServiceTests {
     }
 
     @Test
-    void failuresWhileBlockedDoNotExtendBlock() {
+    void attemptsWhileBlockedDoNotExtendBlock() {
         fail(EMAIL, 3);
         clock.advance(Duration.ofMinutes(4));
 
-        fail(EMAIL, 1);
+        assertThat(service.tryAttempt(EMAIL)).isFalse();
         clock.advance(Duration.ofMinutes(1));
 
         assertThat(service.isBlocked(EMAIL)).isFalse();
@@ -93,11 +116,21 @@ class LoginAttemptServiceTests {
 
     @Test
     void comparesEmailsIgnoringCaseAndWhitespace() {
-        service.recordFailure("User@Example.com");
-        service.recordFailure(" user@example.com ");
-        service.recordFailure("USER@EXAMPLE.COM");
+        service.tryAttempt("User@Example.com");
+        service.tryAttempt(" user@example.com ");
+        service.tryAttempt("USER@EXAMPLE.COM");
 
         assertThat(service.isBlocked(EMAIL)).isTrue();
+    }
+
+    @Test
+    void doesNotCountEmailsLongerThanAnyRealEmail() {
+        String tooLong = "a".repeat(250) + "@example.com";
+
+        fail(tooLong, 3);
+
+        assertThat(service.tryAttempt(tooLong)).isTrue();
+        assertThat(service.trackedEmailCount()).isZero();
     }
 
     @Test
@@ -121,19 +154,72 @@ class LoginAttemptServiceTests {
     }
 
     @Test
-    void removingExpiredEntriesKeepsCurrentBlocks() {
+    void forgetsExpiredBlocksAndFailures() {
         fail(EMAIL, 3);
         fail("other@example.com", 1);
+        assertThat(service.trackedEmailCount()).isEqualTo(2);
+
+        clock.advance(BLOCK_DURATION);
+
+        assertThat(service.trackedEmailCount()).isZero();
+    }
+
+    @Test
+    void keepsCurrentBlocksWhenForgettingExpiredFailures() {
+        fail("other@example.com", 1);
         clock.advance(Duration.ofMinutes(1));
+        fail(EMAIL, 3);
+        clock.advance(BLOCK_DURATION.minusMinutes(1));
 
-        service.removeExpired();
-
+        assertThat(service.trackedEmailCount()).isOne();
         assertThat(service.isBlocked(EMAIL)).isTrue();
     }
 
+    @Test
+    void remembersAtMostMaxTrackedEmails() {
+        LoginAttemptService small = serviceTracking(2);
+
+        for (int i = 0; i < 5; i++) {
+            small.tryAttempt("user" + i + "@example.com");
+        }
+
+        assertThat(small.trackedEmailCount()).isLessThanOrEqualTo(2);
+    }
+
+    @Test
+    void allowsOnlyThreeOfManyParallelAttempts() throws Exception {
+        int threads = 16;
+        CountDownLatch start = new CountDownLatch(1);
+        List<Callable<Boolean>> attempts = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            attempts.add(() -> {
+                start.await();
+                return service.tryAttempt(EMAIL);
+            });
+        }
+
+        int allowed = 0;
+        try (ExecutorService executor = Executors.newFixedThreadPool(threads)) {
+            List<Future<Boolean>> results = attempts.stream().map(executor::submit).toList();
+            start.countDown();
+            for (Future<Boolean> result : results) {
+                allowed += result.get() ? 1 : 0;
+            }
+        }
+
+        assertThat(allowed).isEqualTo(3);
+    }
+
+    private LoginAttemptService serviceTracking(int maxTrackedEmails) {
+        return new LoginAttemptService(new LoginAttemptProperties(3, BLOCK_DURATION, maxTrackedEmails), clock);
+    }
+
+    /**
+     * Makes attempts that never succeed, which is how failed logins look to the service.
+     */
     private void fail(String email, int times) {
         for (int i = 0; i < times; i++) {
-            service.recordFailure(email);
+            service.tryAttempt(email);
         }
     }
 }

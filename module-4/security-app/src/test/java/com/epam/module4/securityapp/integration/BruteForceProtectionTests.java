@@ -57,9 +57,9 @@ class BruteForceProtectionTests {
 
     @Test
     void blocksEmailAfterThreeFailedLogins() throws Exception {
-        for (int i = 0; i < 3; i++) {
-            logIn(email, "wrong").andExpect(redirectedUrl("/login?error"));
-        }
+        logIn(email, "wrong").andExpect(redirectedUrl("/login?error"));
+        logIn(email, "wrong").andExpect(redirectedUrl("/login?error"));
+        logIn(email, "wrong").andExpect(redirectedUrl("/login?blocked"));
 
         logIn(email, PASSWORD)
                 .andExpect(redirectedUrl("/login?blocked"))
@@ -107,10 +107,8 @@ class BruteForceProtectionTests {
     @Test
     void blocksUnknownEmailLikeKnownOne() throws Exception {
         String unknownEmail = "unknown-" + UUID.randomUUID() + "@example.com";
-        for (int i = 0; i < 3; i++) {
-            logIn(unknownEmail, "wrong").andExpect(redirectedUrl("/login?error"));
-        }
-
+        logIn(unknownEmail, "wrong").andExpect(redirectedUrl("/login?error"));
+        logIn(unknownEmail, "wrong").andExpect(redirectedUrl("/login?error"));
         logIn(unknownEmail, "wrong").andExpect(redirectedUrl("/login?blocked"));
     }
 

@@ -10,38 +10,94 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.TestingAuthenticationProvider;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 
 class BlockedEmailAuthenticationProviderTests {
 
+    private static final String EMAIL = "user@example.com";
+    private static final Authentication LOGIN = new TestingAuthenticationToken(EMAIL, "password", List.of());
+
     private final LoginAttemptService loginAttempts = new LoginAttemptService(
-            new LoginAttemptProperties(1, Duration.ofMinutes(5)),
+            new LoginAttemptProperties(2, Duration.ofMinutes(5), 100),
             new MutableClock(Instant.parse("2026-12-01T10:00:00Z")));
-    private final BlockedEmailAuthenticationProvider provider =
-            new BlockedEmailAuthenticationProvider(new TestingAuthenticationProvider(), loginAttempts);
 
     @Test
-    void passesEmailThatIsNotBlockedToDelegate() {
-        Authentication login = new TestingAuthenticationToken("user@example.com", "password", List.of());
+    void returnsWhatDelegateAuthenticates() {
+        BlockedEmailAuthenticationProvider provider = guarding(new TestingAuthenticationProvider());
 
-        assertThat(provider.authenticate(login)).isSameAs(login);
+        assertThat(provider.authenticate(LOGIN)).isSameAs(LOGIN);
+    }
+
+    @Test
+    void successForgetsFailures() {
+        failLogin();
+        guarding(new TestingAuthenticationProvider()).authenticate(LOGIN);
+
+        assertThatExceptionOfType(BadCredentialsException.class)
+                .isThrownBy(() -> guarding(wrongPassword()).authenticate(LOGIN));
+    }
+
+    @Test
+    void reportsFailureBeforeLimitAsWrongPassword() {
+        assertThatExceptionOfType(BadCredentialsException.class)
+                .isThrownBy(() -> guarding(wrongPassword()).authenticate(LOGIN));
+    }
+
+    @Test
+    void reportsFailureThatReachesLimitAsBlock() {
+        failLogin();
+
+        assertThatExceptionOfType(LockedException.class)
+                .isThrownBy(() -> guarding(wrongPassword()).authenticate(LOGIN))
+                .withCauseInstanceOf(BadCredentialsException.class);
     }
 
     @Test
     void rejectsBlockedEmailWithoutAskingDelegate() {
-        loginAttempts.recordFailure("user@example.com");
-        Authentication login = new TestingAuthenticationToken("user@example.com", "password", List.of());
+        failLogin();
+        failLogin();
+        AuthenticationProvider mustNotBeCalled = new TestingAuthenticationProvider() {
+            @Override
+            public Authentication authenticate(Authentication authentication) {
+                throw new AssertionError("The password of a blocked email must not be checked");
+            }
+        };
 
-        assertThatExceptionOfType(LockedException.class).isThrownBy(() -> provider.authenticate(login));
+        assertThatExceptionOfType(LockedException.class)
+                .isThrownBy(() -> guarding(mustNotBeCalled).authenticate(LOGIN))
+                .withNoCause();
     }
 
     @Test
     void supportsWhatDelegateSupports() {
+        BlockedEmailAuthenticationProvider provider = guarding(new TestingAuthenticationProvider());
+
         assertThat(provider.supports(TestingAuthenticationToken.class)).isTrue();
         assertThat(provider.supports(UsernamePasswordAuthenticationToken.class)).isFalse();
+    }
+
+    private void failLogin() {
+        assertThatExceptionOfType(AuthenticationException.class)
+                .isThrownBy(() -> guarding(wrongPassword()).authenticate(LOGIN));
+    }
+
+    private BlockedEmailAuthenticationProvider guarding(AuthenticationProvider delegate) {
+        return new BlockedEmailAuthenticationProvider(delegate, loginAttempts);
+    }
+
+    private static AuthenticationProvider wrongPassword() {
+        return new TestingAuthenticationProvider() {
+            @Override
+            public Authentication authenticate(Authentication authentication) {
+                throw new BadCredentialsException("Wrong password");
+            }
+        };
     }
 }
