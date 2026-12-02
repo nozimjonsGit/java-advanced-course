@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: security-app
+  # The defaults match the PostgreSQL container in compose.yaml.
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:55434}/${DB_NAME:security_app}
+    username: ${DB_USERNAME:module4}
+    password: ${DB_PASSWORD:module4}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+server:
+  servlet:
+    session:
+      cookie:
+        # Cookies ignore the port, so each application on localhost needs its own cookie name.
+        name: SECURITY_APP_SESSION
+
+app:
+  login-attempts:
+    max-failures: 3
+    block-duration: 5m
