@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: secret-provider
+  # The defaults match the PostgreSQL container in compose.yaml.
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:55434}/${DB_NAME:secret_provider}
+    username: ${DB_USERNAME:module4}
+    password: ${DB_PASSWORD:module4}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+server:
+  port: 8081
+  servlet:
+    session:
+      cookie:
+        # Cookies ignore the port, so each application on localhost needs its own cookie name.
+        name: SECRET_PROVIDER_SESSION

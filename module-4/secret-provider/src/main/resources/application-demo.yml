@@ -1,0 +1,12 @@
+# Demo users. Local use only: the passwords are not secrets.
+app:
+  security:
+    seed-users:
+      - email: alice@example.com
+        password: alice-password
+        permissions: STANDARD
+      - email: bob@example.com
+        password: bob-password
+        permissions: STANDARD
+      - email: carol@example.com
+        password: carol-password

@@ -1,0 +1,8 @@
+app:
+  security:
+    seed-users:
+      - email: alice@example.com
+        password: alice-password
+        permissions: STANDARD
+      - email: carol@example.com
+        password: carol-password
