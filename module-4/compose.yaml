@@ -1,0 +1,52 @@
+# PostgreSQL and both applications. Local use only: the passwords are not secrets.
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: security_app
+      POSTGRES_USER: module4
+      POSTGRES_PASSWORD: module4
+    ports:
+      - "127.0.0.1:${DB_PORT:-55434}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      # Runs only when the volume is empty
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U module4 -d security_app"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  security-app:
+    build:
+      context: .
+      args:
+        APP: security-app
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      SPRING_PROFILES_ACTIVE: demo
+    ports:
+      - "127.0.0.1:${SECURITY_APP_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  secret-provider:
+    build:
+      context: .
+      args:
+        APP: secret-provider
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      SPRING_PROFILES_ACTIVE: demo
+    ports:
+      - "127.0.0.1:${SECRET_PROVIDER_PORT:-8081}:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
