@@ -20,7 +20,7 @@ public class LoginController {
 
     @GetMapping(SecurityConfig.LOGIN_PAGE)
     public String login(Model model) {
-        model.addAttribute("blockMinutes", loginAttempts.blockDuration().toMinutes());
+        model.addAttribute("blockDuration", DurationText.of(loginAttempts.blockDuration()));
         return "login";
     }
 

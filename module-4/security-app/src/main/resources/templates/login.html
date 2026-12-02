@@ -11,7 +11,7 @@
     <h1>Log in</h1>
     <p class="message error" th:if="${param.error}">Wrong email or password.</p>
     <p class="message error" th:if="${param.blocked}"
-       th:text="|Too many failed logins. This email is blocked for ${blockMinutes} minutes.|">
+       th:text="|Too many failed logins. This email is blocked for ${blockDuration}.|">
         Too many failed logins.
     </p>
     <p class="message success" th:if="${param.logout}">You have been logged out.</p>
