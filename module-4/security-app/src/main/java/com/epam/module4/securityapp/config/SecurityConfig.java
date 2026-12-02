@@ -32,7 +32,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http) {
         return http
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers("/about", LOGIN_PAGE, "/css/**", "/error").permitAll()
+                        .requestMatchers("/about", LOGIN_PAGE, "/css/**", "/error", "/actuator/health/**").permitAll()
                         .requestMatchers("/info").hasAuthority(Permission.VIEW_INFO.name())
                         .requestMatchers("/admin/**").hasAuthority(Permission.VIEW_ADMIN.name())
                         .anyRequest().authenticated())

@@ -21,4 +21,8 @@
     <properties>
         <java.version>25</java.version>
     </properties>
+    <build>
+        <!-- target/security-app.jar and target/secret-provider.jar, which the Dockerfile copies by name -->
+        <finalName>${project.artifactId}</finalName>
+    </build>
 </project>

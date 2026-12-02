@@ -13,7 +13,9 @@ services:
       # Runs only when the volume is empty
       - ./docker/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U module4 -d security_app"]
+      # Over TCP and on the database the init script creates: while that script runs, PostgreSQL
+      # listens on its Unix socket only, and must not count as ready yet
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U module4 -d secret_provider"]
       interval: 2s
       timeout: 3s
       retries: 15
@@ -29,6 +31,13 @@ services:
       SPRING_PROFILES_ACTIVE: demo
     ports:
       - "127.0.0.1:${SECURITY_APP_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/actuator/health/readiness"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     depends_on:
       postgres:
         condition: service_healthy
@@ -42,8 +51,16 @@ services:
       DB_HOST: postgres
       DB_PORT: 5432
       SPRING_PROFILES_ACTIVE: demo
+      APP_SECRETS_BASE_URL: http://localhost:${SECRET_PROVIDER_PORT:-8081}
     ports:
       - "127.0.0.1:${SECRET_PROVIDER_PORT:-8081}:8081"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8081/actuator/health/readiness"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     depends_on:
       postgres:
         condition: service_healthy

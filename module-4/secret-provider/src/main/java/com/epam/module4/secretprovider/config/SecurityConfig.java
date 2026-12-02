@@ -22,7 +22,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http) {
         return http
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers(LOGIN_PAGE, "/css/**", "/error").permitAll()
+                        .requestMatchers(LOGIN_PAGE, "/css/**", "/error", "/actuator/health/**").permitAll()
                         // Users without the permission can still log out
                         .requestMatchers("/logout").authenticated()
                         .anyRequest().hasAuthority(Permission.STANDARD.name()))

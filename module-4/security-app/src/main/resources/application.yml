@@ -11,6 +11,17 @@ spring:
     hibernate:
       ddl-auto: validate
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      # /actuator/health/readiness, which the container health check calls
+      probes:
+        enabled: true
+
 server:
   servlet:
     session:

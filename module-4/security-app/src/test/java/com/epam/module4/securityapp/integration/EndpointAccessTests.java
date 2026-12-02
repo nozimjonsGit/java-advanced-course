@@ -37,6 +37,13 @@ class EndpointAccessTests {
     }
 
     @Test
+    void readinessIsPublicForContainerHealthCheck() throws Exception {
+        mockMvc.perform(get("/actuator/health/readiness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
     void readerSeesInfo() throws Exception {
         mockMvc.perform(get("/info").with(reader()))
                 .andExpect(status().isOk())
