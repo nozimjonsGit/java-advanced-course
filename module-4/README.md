@@ -51,7 +51,7 @@ module-4/
 │       ├── dto/                   # Response bodies
 │       ├── entity/                # AppUser, Permission
 │       ├── repository/            # AppUserRepository
-│       ├── security/              # Blocked email check, login outcome listener
+│       ├── security/              # Guard against password guessing
 │       └── service/               # Users, statistics, failed logins
 └── secret-provider/               # Tasks 12 to 14, com.epam.module4.secretprovider
     └── src/main/java/.../
@@ -61,7 +61,7 @@ module-4/
         ├── entity/                # AppUser, Permission, Secret
         ├── exception/             # Secret not found, and its page
         ├── repository/            # AppUserRepository, SecretRepository
-        └── service/               # Users, secrets, tokens
+        └── service/               # Users, secrets, tokens, encryption
 ```
 
 ## Building
@@ -91,9 +91,17 @@ This builds an image for each application and starts them with PostgreSQL:
 | `secret-provider` | http://localhost:8081 |
 | `postgres` | `localhost:55434`, user and password `module4` |
 
+`--wait` returns when every container is healthy:
+
+- PostgreSQL, once it accepts connections over TCP to the `secret_provider` database. Its init
+  script creates that database while the server listens on its Unix socket only.
+- Each application, once `/actuator/health/readiness` answers `UP`, after Flyway has run and the
+  demo users exist. This is the only actuator endpoint, and needs no login.
+
 The `Dockerfile` builds either application, as `APP` names it, with the Maven wrapper, and runs its
 jar on a JRE as a user without root rights. The image build skips the tests, which need Docker
-themselves.
+themselves. In `compose.yaml`, the secret provider builds its links from
+`APP_SECRETS_BASE_URL`, `http://localhost:8081`.
 
 To use other ports, set `SECURITY_APP_PORT`, `SECRET_PROVIDER_PORT` or `DB_PORT`. To stop:
 
@@ -171,20 +179,35 @@ Three failed logins in a row block the email for 5 minutes:
 - The block applies to the login page and to HTTP Basic alike. While it lasts, even the right
   password is rejected, and the login page says that the email is blocked.
 - A failed login is remembered for 5 minutes, and a successful login forgets the failures.
+- The third failed login already answers that the email is blocked.
 - Emails that belong to no user are blocked the same way, so the block does not reveal which
   accounts exist.
 - Logins that are rejected because the email is blocked do not extend the block.
+- Logins sent at the same time cannot get past the limit: of many parallel guesses, three are
+  checked and the rest are rejected as blocked.
 
 How it works:
 
-1. `BlockedEmailAuthenticationProvider` wraps the provider that checks the password, and rejects
-   a blocked email with `LockedException` before the password is checked.
-2. Spring Security publishes an event for each login. `LoginAttemptListener` records a wrong
-   email or password, and a successful login, in `LoginAttemptService`.
-3. `LoginAttemptService` keeps the failures per email in memory, and drops expired ones every
-   minute. The blocks are lost when the application restarts.
+1. `BlockedEmailAuthenticationProvider` wraps the provider that checks the password. Before the
+   check, it counts the login in `LoginAttemptService`, which rejects it if the email is blocked.
+   Each login counts as failed from that moment until it succeeds, so parallel logins cannot all
+   pass while the slow bcrypt hash is computed.
+2. A successful login forgets the failures. A failed login that reaches the limit is reported as
+   a block, with `LockedException`, and the login page shows the block message.
+3. `LoginAttemptService` keeps the counts in memory, in a Caffeine cache that drops each entry
+   when its block ends or its failures are forgotten. The blocks are lost when the application
+   restarts.
 
-`app.login-attempts.max-failures` and `app.login-attempts.block-duration` change the limits.
+Memory stays bounded however many emails an attacker makes up: the cache keeps at most 10,000
+emails, forgetting the least used first, and does not count emails longer than 254 characters,
+which no user can have. Made-up emails that are blocked do appear in `/admin/blocked-users`, until
+their block ends.
+
+| Property | Default | Purpose |
+| -------- | ------- | ------- |
+| `app.login-attempts.max-failures` | `3` | Failed logins in a row that block an email |
+| `app.login-attempts.block-duration` | `5m` | How long the block lasts, and how long a failed login is remembered |
+| `app.login-attempts.max-tracked-emails` | `10000` | How many emails to count failed logins for |
 
 ## Secret provider
 
@@ -208,16 +231,28 @@ The `demo` profile creates these users:
    "Secret not found".
 
 Senders and recipients both need the `STANDARD` permission. A secret can have up to 10,000
-characters.
+characters. A secret that nobody opens within 7 days is deleted.
 
 ### How secrets are stored
 
 - The token in the link has 256 random bits from `SecureRandom`, so links cannot be guessed.
-- The database stores the SHA-256 hash of the token, not the token, so its contents cannot open
-  any secret.
+- The token is never stored. The database keeps its SHA-256 hash, to find the secret.
+- The secret is encrypted with AES-GCM, under a key that HKDF-SHA256 derives from the token. So
+  the database and its backups reveal no secret without its link, and the application has no key
+  of its own to manage or lose.
 - Opening a secret reads its row with `SELECT ... FOR UPDATE` and deletes it in the same
   transaction. If two requests open the same link at once, the second waits for the first, then
   finds no secret.
+- Pages send `Referrer-Policy: no-referrer`, so a link on a secret's page does not pass its token
+  on to another site.
+- Links start with `app.secrets.base-url` when it is set. Otherwise they use the address of the
+  request, which a client can change with its `Host` header, so set it in any real deployment.
+
+| Property | Default | Purpose |
+| -------- | ------- | ------- |
+| `app.secrets.ttl` | `7d` | How long a secret waits to be opened |
+| `app.secrets.cleanup-interval` | `1h` | How often to delete the secrets that expired |
+| `app.secrets.base-url` | Not set | Address that links start with, such as `https://secrets.example.com` |
 
 ## Tests
 
@@ -225,7 +260,7 @@ characters.
 
 | Application | Level | Tests |
 | ----------- | ----- | ----- |
-| `security-app` | Unit | `LoginAttemptServiceTests`, `BlockedEmailAuthenticationProviderTests`, `InfoServiceTests`, `LoginAttemptPropertiesTests` |
-| `security-app` | Integration | `EndpointAccessTests`: who may call each endpoint, `LoginPageTests`: login, logout and home pages, `BruteForceProtectionTests`: blocking through both login methods, `PasswordStorageTests`: salted hashes in the database |
-| `secret-provider` | Unit | `SecretTokensTests` |
-| `secret-provider` | Integration | `SecretServiceTests`: secrets open once, `SecretPagesTests`: the whole flow, and who may use it |
+| `security-app` | Unit | `LoginAttemptServiceTests`: blocks, expiry, the size limit and parallel logins, `BlockedEmailAuthenticationProviderTests`, `InfoServiceTests`, `DurationTextTests`, `LoginAttemptPropertiesTests` |
+| `security-app` | Integration | `EndpointAccessTests`: who may call each endpoint, `LoginPageTests`: login, logout and home pages, `BruteForceProtectionTests`: blocking through both login methods, `PasswordStorageTests`: salted hashes in the database, `ErrorPageTests`: the access denied page, from a running server |
+| `secret-provider` | Unit | `SecretTokensTests`, `SecretCipherTests`, `SecretLinksTests`, `SecretPropertiesTests` |
+| `secret-provider` | Integration | `SecretServiceTests`: secrets are encrypted and open once, even when two requests race, `SecretExpiryTests`, `SecretPagesTests`: the whole flow and who may use it, with users from the database, `ErrorPageTests`: the access denied page, from a running server |
