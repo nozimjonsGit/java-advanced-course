@@ -18,3 +18,10 @@ server:
       cookie:
         # Cookies ignore the port, so each application on localhost needs its own cookie name.
         name: SECRET_PROVIDER_SESSION
+
+app:
+  secrets:
+    ttl: 7d
+    cleanup-interval: 1h
+    # Address that links to secrets start with. When not set, links use the address of the request.
+    # base-url: https://secrets.example.com

@@ -7,10 +7,12 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.authenticated;
+import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.unauthenticated;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
@@ -22,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -52,21 +55,54 @@ class SecretPagesTests {
 
     @Test
     void userWithoutStandardPermissionCannotCreateSecrets() throws Exception {
-        mockMvc.perform(get("/").with(user("carol@example.com"))).andExpect(status().isForbidden());
+        MockHttpSession carol = logIn("carol@example.com", "carol-password");
+
+        mockMvc.perform(get("/").session(carol)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/secrets").session(carol).with(csrf()).param("content", "secret"))
+                .andExpect(status().isForbidden());
     }
 
     @Test
     void userWithoutStandardPermissionCannotOpenSecrets() throws Exception {
         String link = createSecret("the password is swordfish");
+        MockHttpSession carol = logIn("carol@example.com", "carol-password");
 
-        mockMvc.perform(get(link).with(user("carol@example.com"))).andExpect(status().isForbidden());
-        mockMvc.perform(post(link).with(user("carol@example.com")).with(csrf()))
-                .andExpect(status().isForbidden());
+        mockMvc.perform(get(link).session(carol)).andExpect(status().isForbidden());
+        mockMvc.perform(post(link).session(carol).with(csrf())).andExpect(status().isForbidden());
     }
 
     @Test
     void userWithoutStandardPermissionCanLogOut() throws Exception {
-        mockMvc.perform(get("/logout").with(user("carol@example.com"))).andExpect(status().isOk());
+        MockHttpSession carol = logIn("carol@example.com", "carol-password");
+
+        mockMvc.perform(get("/logout").session(carol)).andExpect(status().isOk());
+        mockMvc.perform(post("/logout").session(carol).with(csrf()))
+                .andExpect(redirectedUrl("/login?logout"))
+                .andExpect(unauthenticated());
+    }
+
+    @Test
+    void logOutEndsSession() throws Exception {
+        MockHttpSession alice = logIn("alice@example.com", "alice-password");
+        mockMvc.perform(get("/").session(alice)).andExpect(status().isOk());
+
+        mockMvc.perform(post("/logout").session(alice).with(csrf())).andExpect(redirectedUrl("/login?logout"));
+
+        mockMvc.perform(get("/").session(alice)).andExpect(redirectedUrl("/login"));
+    }
+
+    @Test
+    void pagesSendNoReferrer() throws Exception {
+        String link = createSecret("the password is swordfish");
+
+        mockMvc.perform(get(link).with(recipient()))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"));
+    }
+
+    @Test
+    void secretFormDoesNotLinkToItself() throws Exception {
+        mockMvc.perform(get("/").with(sender()))
+                .andExpect(content().string(not(containsString("New secret"))));
     }
 
     @Test
@@ -143,6 +179,14 @@ class SecretPagesTests {
         mockMvc.perform(get("/secrets/unknown").with(recipient()))
                 .andExpect(status().isNotFound())
                 .andExpect(content().string(containsString("This link opens no secret")));
+    }
+
+    private MockHttpSession logIn(String email, String password) throws Exception {
+        return (MockHttpSession) mockMvc.perform(formLogin("/login").userParameter("email").user(email).password(password))
+                .andExpect(authenticated().withUsername(email))
+                .andReturn()
+                .getRequest()
+                .getSession(false);
     }
 
     private String createSecret(String content) throws Exception {

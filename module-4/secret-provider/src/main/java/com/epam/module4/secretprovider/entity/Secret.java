@@ -6,11 +6,13 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Duration;
 import java.time.Instant;
 
 /**
- * A secret that waits to be opened once. Only the hash of its token is stored, so the database
- * does not hold the links that open secrets.
+ * A secret that waits to be opened once. It is stored encrypted, under a key that only the token in
+ * its link gives, and the token itself is stored only as a hash. So the database holds neither the
+ * links nor anything they would reveal.
  */
 @Entity
 @Table(name = "secrets")
@@ -25,8 +27,8 @@ public class Secret {
     @Column(name = "token_hash", nullable = false, unique = true, length = 64)
     private String tokenHash;
 
-    @Column(nullable = false, length = MAX_CONTENT_LENGTH)
-    private String content;
+    @Column(name = "encrypted_content", nullable = false)
+    private byte[] encryptedContent;
 
     @Column(name = "created_by", nullable = false, length = 254)
     private String createdBy;
@@ -38,19 +40,23 @@ public class Secret {
     protected Secret() {
     }
 
-    public Secret(String tokenHash, String content, String createdBy, Instant createdAt) {
+    public Secret(String tokenHash, byte[] encryptedContent, String createdBy, Instant createdAt) {
         this.tokenHash = tokenHash;
-        this.content = content;
+        this.encryptedContent = encryptedContent.clone();
         this.createdBy = createdBy;
         this.createdAt = createdAt;
+    }
+
+    public boolean isExpiredAt(Instant now, Duration ttl) {
+        return !now.isBefore(createdAt.plus(ttl));
     }
 
     public String getTokenHash() {
         return tokenHash;
     }
 
-    public String getContent() {
-        return content;
+    public byte[] getEncryptedContent() {
+        return encryptedContent.clone();
     }
 
     public String getCreatedBy() {

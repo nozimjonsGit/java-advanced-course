@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 /**
  * The sender writes a secret and gets a link. The recipient opens the link and confirms, and only
@@ -25,9 +24,11 @@ public class SecretController {
     static final String LINK_ATTRIBUTE = "link";
 
     private final SecretService secretService;
+    private final SecretLinks links;
 
-    public SecretController(SecretService secretService) {
+    public SecretController(SecretService secretService, SecretLinks links) {
         this.secretService = secretService;
+        this.links = links;
     }
 
     @GetMapping("/")
@@ -46,7 +47,7 @@ public class SecretController {
             return "secret-form";
         }
         String token = secretService.create(secretForm.content(), principal.getName());
-        redirectAttributes.addFlashAttribute(LINK_ATTRIBUTE, linkTo(token));
+        redirectAttributes.addFlashAttribute(LINK_ATTRIBUTE, links.linkTo(token));
         return "redirect:/secrets/created";
     }
 
@@ -71,12 +72,5 @@ public class SecretController {
     public String open(@PathVariable String token, Principal principal, Model model) {
         model.addAttribute("content", secretService.open(token, principal.getName()));
         return "secret";
-    }
-
-    private static String linkTo(String token) {
-        return ServletUriComponentsBuilder.fromCurrentContextPath()
-                .path("/secrets/{token}")
-                .buildAndExpand(token)
-                .toUriString();
     }
 }

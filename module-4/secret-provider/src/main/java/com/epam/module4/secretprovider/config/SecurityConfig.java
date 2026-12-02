@@ -7,6 +7,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
 /**
  * Users log in with their email and password. Senders and recipients alike need the
@@ -29,6 +30,8 @@ public class SecurityConfig {
                         .loginPage(LOGIN_PAGE)
                         .usernameParameter("email"))
                 .logout(logout -> logout.logoutSuccessUrl(LOGIN_PAGE + "?logout"))
+                // The token in a secret's link must not leak to other sites through the Referer header
+                .headers(headers -> headers.referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER)))
                 .build();
     }
 
