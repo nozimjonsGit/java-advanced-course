@@ -78,6 +78,13 @@ class LoginPageTests {
     }
 
     @Test
+    void homePageLinksOnlyToPagesUserMayOpen() throws Exception {
+        mockMvc.perform(get("/").with(httpBasic("reader@example.com", "reader-password")))
+                .andExpect(content().string(containsString("href=\"/info\"")))
+                .andExpect(content().string(not(containsString("href=\"/admin"))));
+    }
+
+    @Test
     void logoutPageAsksToConfirm() throws Exception {
         mockMvc.perform(get("/logout").with(httpBasic("reader@example.com", "reader-password")))
                 .andExpect(status().isOk())
