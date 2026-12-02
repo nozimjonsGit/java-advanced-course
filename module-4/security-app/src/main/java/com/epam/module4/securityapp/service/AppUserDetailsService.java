@@ -1,5 +1,6 @@
 package com.epam.module4.securityapp.service;
 
+import com.epam.module4.securityapp.config.SecurityConfig;
 import com.epam.module4.securityapp.entity.AppUser;
 import com.epam.module4.securityapp.entity.Emails;
 import com.epam.module4.securityapp.entity.Permission;
@@ -12,8 +13,8 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 /**
  * Loads users by email from the database. Their permissions become their authorities.
  *
- * <p>Not a bean: {@link com.epam.module4.securityapp.config.SecurityConfig} wraps it in the only
- * authentication provider, so that Spring Security cannot use it without the brute force check.
+ * <p>Not a bean: {@link SecurityConfig} wraps it in the only authentication provider, so that
+ * Spring Security cannot use it without the brute force check.
  */
 public class AppUserDetailsService implements UserDetailsService {
 

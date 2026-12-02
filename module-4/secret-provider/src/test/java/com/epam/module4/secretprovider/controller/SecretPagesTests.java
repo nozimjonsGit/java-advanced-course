@@ -190,7 +190,8 @@ class SecretPagesTests {
     }
 
     private MockHttpSession logIn(String email, String password) throws Exception {
-        return (MockHttpSession) mockMvc.perform(formLogin("/login").userParameter("email").user(email).password(password))
+        return (MockHttpSession) mockMvc
+                .perform(formLogin("/login").userParameter("email").user(email).password(password))
                 .andExpect(authenticated().withUsername(email))
                 .andReturn()
                 .getRequest()
