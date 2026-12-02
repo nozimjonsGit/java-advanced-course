@@ -1,6 +1,7 @@
 package com.epam.module4.securityapp.security;
 
 import com.epam.module4.securityapp.service.LoginAttemptService;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.LockedException;
@@ -31,15 +32,21 @@ public class BlockedEmailAuthenticationProvider implements AuthenticationProvide
         this.loginAttempts = loginAttempts;
     }
 
+    /**
+     * @return {@code null}, as the contract of {@link AuthenticationProvider} allows, when the
+     *         wrapped provider cannot authenticate this kind of login
+     */
     @Override
-    public Authentication authenticate(Authentication authentication) {
+    public @Nullable Authentication authenticate(Authentication authentication) {
         String email = authentication.getName();
         if (!loginAttempts.tryAttempt(email)) {
             throw new LockedException(BLOCKED);
         }
         try {
             Authentication result = delegate.authenticate(authentication);
-            loginAttempts.recordSuccess(email);
+            if (result != null) {
+                loginAttempts.recordSuccess(email);
+            }
             return result;
         } catch (BadCredentialsException e) {
             if (loginAttempts.isBlocked(email)) {

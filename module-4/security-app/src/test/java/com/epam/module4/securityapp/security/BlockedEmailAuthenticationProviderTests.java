@@ -9,6 +9,7 @@ import com.epam.module4.securityapp.service.LoginAttemptService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -73,6 +74,26 @@ class BlockedEmailAuthenticationProviderTests {
         assertThatExceptionOfType(LockedException.class)
                 .isThrownBy(() -> guarding(mustNotBeCalled).authenticate(LOGIN))
                 .withNoCause();
+    }
+
+    @Test
+    void doesNotCountLoginThatDelegateCannotHandleAsSuccess() {
+        failLogin();
+        AuthenticationProvider cannotHandle = new AuthenticationProvider() {
+            @Override
+            public @Nullable Authentication authenticate(Authentication authentication) {
+                return null;
+            }
+
+            @Override
+            public boolean supports(Class<?> authentication) {
+                return true;
+            }
+        };
+
+        assertThat(guarding(cannotHandle).authenticate(LOGIN)).isNull();
+        assertThatExceptionOfType(LockedException.class)
+                .isThrownBy(() -> guarding(wrongPassword()).authenticate(LOGIN));
     }
 
     @Test
