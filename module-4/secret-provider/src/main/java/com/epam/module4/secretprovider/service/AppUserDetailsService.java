@@ -4,6 +4,7 @@ import com.epam.module4.secretprovider.entity.AppUser;
 import com.epam.module4.secretprovider.entity.Emails;
 import com.epam.module4.secretprovider.entity.Permission;
 import com.epam.module4.secretprovider.repository.AppUserRepository;
+import org.jspecify.annotations.NonNull;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -23,7 +24,7 @@ public class AppUserDetailsService implements UserDetailsService {
     }
 
     @Override
-    public UserDetails loadUserByUsername(String email) {
+    public UserDetails loadUserByUsername(@NonNull String email) {
         AppUser user = repository.findByEmail(Emails.normalize(email))
                 .orElseThrow(() -> new UsernameNotFoundException("No user with email " + email));
         return User.withUsername(user.getEmail())

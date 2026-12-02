@@ -4,6 +4,7 @@ import com.epam.module4.securityapp.config.SecurityProperties.SeedUser;
 import com.epam.module4.securityapp.entity.AppUser;
 import com.epam.module4.securityapp.entity.Emails;
 import com.epam.module4.securityapp.repository.AppUserRepository;
+import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -31,7 +32,7 @@ public class SeedUsersRunner implements ApplicationRunner {
     }
 
     @Override
-    public void run(ApplicationArguments args) {
+    public void run(@NonNull ApplicationArguments args) {
         for (SeedUser seedUser : properties.seedUsers()) {
             if (!repository.existsByEmail(Emails.normalize(seedUser.email()))) {
                 repository.save(new AppUser(

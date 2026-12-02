@@ -1,6 +1,7 @@
 package com.epam.module4.secretprovider.config;
 
 import com.epam.module4.secretprovider.service.SecretService;
+import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.SchedulingConfigurer;
@@ -22,7 +23,7 @@ public class SchedulingConfig implements SchedulingConfigurer {
     }
 
     @Override
-    public void configureTasks(ScheduledTaskRegistrar registrar) {
+    public void configureTasks(@NonNull ScheduledTaskRegistrar registrar) {
         registrar.addFixedDelayTask(secretService::deleteExpired, properties.cleanupInterval());
     }
 }

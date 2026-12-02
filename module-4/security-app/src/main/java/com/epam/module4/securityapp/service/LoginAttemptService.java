@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -138,19 +139,20 @@ public class LoginAttemptService {
     private final class ExpireAt implements Expiry<String, FailedLogins> {
 
         @Override
-        public long expireAfterCreate(String email, FailedLogins failedLogins, long currentTime) {
+        public long expireAfterCreate(
+                @NonNull String email, @NonNull FailedLogins failedLogins, long currentTime) {
             return Math.max(0, Duration.between(clock.instant(), failedLogins.expiresAt()).toNanos());
         }
 
         @Override
         public long expireAfterUpdate(
-                String email, FailedLogins failedLogins, long currentTime, long currentDuration) {
+                @NonNull String email, @NonNull FailedLogins failedLogins, long currentTime, long currentDuration) {
             return expireAfterCreate(email, failedLogins, currentTime);
         }
 
         @Override
         public long expireAfterRead(
-                String email, FailedLogins failedLogins, long currentTime, long currentDuration) {
+                @NonNull String email, @NonNull FailedLogins failedLogins, long currentTime, long currentDuration) {
             return currentDuration;
         }
     }

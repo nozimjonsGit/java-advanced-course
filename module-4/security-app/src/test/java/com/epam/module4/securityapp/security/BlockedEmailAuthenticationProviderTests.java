@@ -9,6 +9,7 @@ import com.epam.module4.securityapp.service.LoginAttemptService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AuthenticationProvider;
@@ -66,7 +67,7 @@ class BlockedEmailAuthenticationProviderTests {
         failLogin();
         AuthenticationProvider mustNotBeCalled = new TestingAuthenticationProvider() {
             @Override
-            public Authentication authenticate(Authentication authentication) {
+            public @NonNull Authentication authenticate(@NonNull Authentication authentication) {
                 throw new AssertionError("The password of a blocked email must not be checked");
             }
         };
@@ -81,12 +82,12 @@ class BlockedEmailAuthenticationProviderTests {
         failLogin();
         AuthenticationProvider cannotHandle = new AuthenticationProvider() {
             @Override
-            public @Nullable Authentication authenticate(Authentication authentication) {
+            public @Nullable Authentication authenticate(@NonNull Authentication authentication) {
                 return null;
             }
 
             @Override
-            public boolean supports(Class<?> authentication) {
+            public boolean supports(@NonNull Class<?> authentication) {
                 return true;
             }
         };
@@ -116,7 +117,7 @@ class BlockedEmailAuthenticationProviderTests {
     private static AuthenticationProvider wrongPassword() {
         return new TestingAuthenticationProvider() {
             @Override
-            public Authentication authenticate(Authentication authentication) {
+            public @NonNull Authentication authenticate(@NonNull Authentication authentication) {
                 throw new BadCredentialsException("Wrong password");
             }
         };
