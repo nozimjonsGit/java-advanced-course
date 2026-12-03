@@ -1,0 +1,14 @@
+app:
+  security:
+    seed-users:
+      - email: reader@example.com
+        password: reader-password
+        permissions: VIEW_INFO
+      - email: admin@example.com
+        password: admin-password
+        permissions: VIEW_ADMIN
+      - email: manager@example.com
+        password: manager-password
+        permissions: VIEW_INFO, VIEW_ADMIN
+      - email: nobody@example.com
+        password: nobody-password

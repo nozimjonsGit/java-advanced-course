@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Security app</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<main>
+    <h1>Welcome</h1>
+    <p>Logged in as <strong th:text="${email}">user@example.com</strong>.</p>
+    <p>Permissions:
+        <span th:if="${permissions.isEmpty()}" class="muted">none</span>
+        <span th:text="${#strings.listJoin(permissions, ', ')}">VIEW_INFO</span>
+    </p>
+    <ul>
+        <li th:if="${permissions.contains('VIEW_INFO')}"><a th:href="@{/info}">Application statistics</a></li>
+        <li th:if="${permissions.contains('VIEW_ADMIN')}"><a th:href="@{/admin}">Admin area</a></li>
+        <li th:if="${permissions.contains('VIEW_ADMIN')}"><a th:href="@{/admin/blocked-users}">Blocked users</a></li>
+        <li><a th:href="@{/about}">About this application</a></li>
+    </ul>
+    <p><a th:href="@{/logout}">Log out</a></p>
+</main>
+</body>
+</html>

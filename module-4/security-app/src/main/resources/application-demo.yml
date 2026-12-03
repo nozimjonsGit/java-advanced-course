@@ -1,0 +1,13 @@
+# Demo users, one for each combination of permissions. Local use only: the passwords are not secrets.
+app:
+  security:
+    seed-users:
+      - email: reader@example.com
+        password: reader-password
+        permissions: VIEW_INFO
+      - email: admin@example.com
+        password: admin-password
+        permissions: VIEW_ADMIN
+      - email: manager@example.com
+        password: manager-password
+        permissions: VIEW_INFO, VIEW_ADMIN

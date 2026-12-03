@@ -1,0 +1,80 @@
+:root {
+    --text: #1f2933;
+    --muted: #616e7c;
+    --border: #cbd2d9;
+    --accent: #2457c5;
+    --error: #b42318;
+    --success: #1b7a3d;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--text);
+}
+
+body {
+    margin: 0;
+    background: #f5f7fa;
+}
+
+main {
+    max-width: 26rem;
+    margin: 4rem auto;
+    padding: 2rem;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+}
+
+h1 {
+    margin-top: 0;
+    font-size: 1.5rem;
+}
+
+label {
+    display: block;
+    margin-bottom: 1rem;
+    font-weight: 600;
+}
+
+input, textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 0.25rem;
+    padding: 0.5rem;
+    font: inherit;
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+}
+
+button {
+    padding: 0.5rem 1rem;
+    font: inherit;
+    color: #fff;
+    background: var(--accent);
+    border: none;
+    border-radius: 0.25rem;
+    cursor: pointer;
+}
+
+a {
+    color: var(--accent);
+}
+
+.message {
+    padding: 0.75rem;
+    margin-bottom: 1rem;
+    border-radius: 0.25rem;
+}
+
+.error {
+    color: var(--error);
+    background: #fef3f2;
+}
+
+.success {
+    color: var(--success);
+    background: #ecfdf3;
+}
+
+.muted {
+    color: var(--muted);
+}
